@@ -1709,6 +1709,13 @@ pub const CAPI = struct {
         };
     }
 
+    /// Set a file descriptor to tee all PTY output to (for session logging).
+    /// Pass -1 to disable logging. The caller is responsible for opening
+    /// and closing the file descriptor.
+    export fn ghostty_surface_set_log_fd(surface: *Surface, fd: c_int) void {
+        surface.core_surface.io.log_fd.store(@intCast(fd), .monotonic);
+    }
+
     /// Update the color scheme of the surface.
     export fn ghostty_surface_set_color_scheme(surface: *Surface, scheme_raw: c_int) void {
         const scheme = std.meta.intToEnum(apprt.ColorScheme, scheme_raw) catch {

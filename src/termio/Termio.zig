@@ -62,6 +62,10 @@ mailbox: termio.Mailbox,
 /// from the child process and calls callbacks in the stream handler.
 terminal_stream: StreamHandler.Stream,
 
+/// File descriptor to tee PTY output to (for session logging).
+/// Set via ghostty_surface_set_log_fd. -1 means disabled.
+log_fd: std.atomic.Value(posix.fd_t) = std.atomic.Value(posix.fd_t).init(-1),
+
 /// Last time the cursor was reset. This is used to prevent message
 /// flooding with cursor resets.
 last_cursor_reset: ?std.time.Instant = null,
@@ -676,6 +680,13 @@ pub fn focusGained(self: *Termio, td: *ThreadData, focused: bool) !void {
 /// call with pty data but it is also called by the read thread when using
 /// an exec subprocess.
 pub fn processOutput(self: *Termio, buf: []const u8) void {
+    // Tee output to log fd if session logging is active.
+    // Done before acquiring the mutex to minimize lock hold time.
+    const fd = self.log_fd.load(.monotonic);
+    if (fd >= 0) {
+        _ = posix.write(fd, buf) catch {};
+    }
+
     // We are modifying terminal state from here on out and we need
     // the lock to grab our read data.
     self.renderer_state.mutex.lock();
