@@ -449,6 +449,7 @@ typedef struct {
   size_t env_var_count;
   const char* initial_input;
   bool wait_after_command;
+  bool use_custom_io;
   ghostty_surface_context_e context;
 } ghostty_surface_config_s;
 
@@ -1131,6 +1132,16 @@ bool ghostty_surface_read_text(ghostty_surface_t,
                                ghostty_selection_s,
                                ghostty_text_s*);
 void ghostty_surface_free_text(ghostty_surface_t, ghostty_text_s*);
+
+// Custom I/O API — for surfaces created with use_custom_io = true.
+// Feed terminal output data (e.g. from libssh2 channel read).
+void ghostty_surface_feed_data(ghostty_surface_t, const void*, size_t);
+// Set write callback — captures terminal input (keystrokes).
+typedef void (*ghostty_write_fn)(void*, const void*, size_t);
+void ghostty_surface_set_write_callback(ghostty_surface_t, ghostty_write_fn, void*);
+// Set resize callback — notifies of grid size changes (cols, rows).
+typedef void (*ghostty_resize_fn)(void*, uint32_t, uint32_t);
+void ghostty_surface_set_resize_callback(ghostty_surface_t, ghostty_resize_fn, void*);
 
 #ifdef __APPLE__
 void ghostty_surface_set_display_id(ghostty_surface_t, uint32_t);

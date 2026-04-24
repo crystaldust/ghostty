@@ -419,6 +419,9 @@ pub const Surface = struct {
     /// that getTitle works without the implementer needing to save it.
     title: ?[:0]const u8 = null,
 
+    /// When true, the surface uses custom I/O (no PTY/process).
+    use_custom_io: bool = false,
+
     /// Surface initialization options.
     pub const Options = extern struct {
         /// The platform that this surface is being initialized for and
@@ -457,6 +460,11 @@ pub const Surface = struct {
 
         /// Wait after the command exits
         wait_after_command: bool = false,
+
+        /// Use custom I/O mode. When true, no PTY or process is created.
+        /// The host must feed data via ghostty_surface_feed_data() and
+        /// capture output via ghostty_surface_set_write_callback().
+        use_custom_io: bool = false,
 
         /// Context for the new surface
         context: apprt.surface.NewSurfaceContext = .window,
@@ -572,6 +580,9 @@ pub const Surface = struct {
         if (opts.wait_after_command) {
             config.@"wait-after-command" = true;
         }
+
+        // Store custom I/O flag for the core surface to pick up
+        self.use_custom_io = opts.use_custom_io;
 
         // Initialize our surface right away. We're given a view that is
         // ready to use.
@@ -1241,6 +1252,7 @@ pub const Inspector = struct {
 // C API
 pub const CAPI = struct {
     const global = &@import("../global.zig").state;
+    const termio = @import("../termio.zig");
 
     /// This is the same as Surface.KeyEvent but this is the raw C API version.
     const KeyEvent = extern struct {
@@ -1714,6 +1726,54 @@ pub const CAPI = struct {
     /// and closing the file descriptor.
     export fn ghostty_surface_set_log_fd(surface: *Surface, fd: c_int) void {
         surface.core_surface.io.log_fd.store(@intCast(fd), .monotonic);
+    }
+
+    /// Feed data into a custom I/O surface as if it came from a PTY.
+    /// Only valid when use_custom_io was set to true on surface creation.
+    export fn ghostty_surface_feed_data(surface: *Surface, data: [*]const u8, len: usize) void {
+        if (surface.use_custom_io) {
+            switch (surface.core_surface.io.backend) {
+                .custom => |*custom| custom.feedData(data[0..len]),
+                else => {},
+            }
+        }
+    }
+
+    /// Set a callback for capturing terminal output (keystrokes) from a
+    /// custom I/O surface. The callback receives user input that would
+    /// normally be written to a PTY.
+    export fn ghostty_surface_set_write_callback(
+        surface: *Surface,
+        cb: ?termio.Custom.WriteFn,
+        ud: ?*anyopaque,
+    ) void {
+        if (surface.use_custom_io) {
+            switch (surface.core_surface.io.backend) {
+                .custom => |*custom| {
+                    custom.write_fn = cb;
+                    custom.write_fn_ud = ud;
+                },
+                else => {},
+            }
+        }
+    }
+
+    /// Set a callback for terminal resize events from a custom I/O surface.
+    /// The callback receives (cols, rows) grid dimensions.
+    export fn ghostty_surface_set_resize_callback(
+        surface: *Surface,
+        cb: ?termio.Custom.ResizeFn,
+        ud: ?*anyopaque,
+    ) void {
+        if (surface.use_custom_io) {
+            switch (surface.core_surface.io.backend) {
+                .custom => |*custom| {
+                    custom.resize_fn = cb;
+                    custom.resize_fn_ud = ud;
+                },
+                else => {},
+            }
+        }
     }
 
     /// Update the color scheme of the surface.
