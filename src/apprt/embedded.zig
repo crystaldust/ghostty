@@ -2165,17 +2165,11 @@ pub const CAPI = struct {
         // Do nothing if we don't have background transparency enabled
         if (config.@"background-opacity" >= 1.0) return;
 
-        const nswindow = objc.Object.fromId(window);
-        _ = CGSSetWindowBackgroundBlurRadius(
-            CGSDefaultConnectionForThread(),
-            nswindow.msgSend(usize, objc.sel("windowNumber"), .{}),
-            @intCast(config.@"background-blur".cval()),
-        );
+        // NexTerm: CGSSetWindowBackgroundBlurRadius is a private API
+        // rejected by App Store review. Background blur is not used —
+        // NexTerm renders its own SwiftUI backgrounds.
+        _ = window;
     }
-
-    /// See ghostty_set_window_background_blur
-    extern "c" fn CGSSetWindowBackgroundBlurRadius(*anyopaque, usize, c_int) i32;
-    extern "c" fn CGSDefaultConnectionForThread() *anyopaque;
 
     // Darwin-only C APIs.
     const Darwin = struct {
